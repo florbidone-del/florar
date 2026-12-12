@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmtLong, money } from "@/lib/domain";
-import { GIFT_TYPE_LABELS, parseAmountList } from "@/lib/sorteoLogic";
+import { GIFT_TYPE_LABELS } from "@/lib/sorteoLogic";
 import type { SorteoMessageDTO, StudentSorteoData } from "@/lib/sorteo";
 import { AutoTextarea } from "@/components/shared/AutoTextarea";
 import {
@@ -22,7 +22,6 @@ export function SorteoTab({ data }: { data: StudentSorteoData }) {
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState(data.hint);
   const [hintSaved, setHintSaved] = useState(false);
-  const [proposal, setProposal] = useState("");
 
   async function run(fn: () => Promise<Result>) {
     setPending(true);
@@ -38,9 +37,6 @@ export function SorteoTab({ data }: { data: StudentSorteoData }) {
   }
 
   const canChange = data.signupOpen && !data.drawn;
-  // Sin alternativas ni propuestas, no hay nada que votar: solo se muestra el monto de la profe.
-  const onlyProfeAmount = data.choices.length === 1 && data.choices[0].votes === 0;
-  const proposedAmount = parseAmountList(proposal)[0] ?? null;
 
   return (
     <div id="sorteo-section">
@@ -119,17 +115,17 @@ export function SorteoTab({ data }: { data: StudentSorteoData }) {
             Cuando la profe haga el sorteo te llega un aviso.
           </p>
 
-          <label style={{ marginTop: 12 }}>Tope del regalo</label>
-          {onlyProfeAmount ? (
-            <p className="hint" style={{ marginTop: 0 }}>
-              La profe propuso {money(data.defaultAmount)}. Si te parece bien, no tenés que hacer nada. Si
-              preferís otro monto, proponelo abajo y tu turno lo vota.
+          {data.choices.length === 1 ? (
+            // Sin alternativas cargadas no hay nada que votar: se muestra solo el tope de la profe.
+            <p className="muted" style={{ marginTop: 12 }}>
+              La profe fijó el tope del regalo en <strong>{money(data.defaultAmount)}</strong>.
             </p>
           ) : (
             <>
+              <label style={{ marginTop: 12 }}>¿Cuánto te parece el tope del regalo?</label>
               <p className="hint" style={{ marginTop: 0 }}>
-                Tocá el monto que prefieras. Gana el más votado del turno; si nadie vota o hay empate, queda
-                el de la profe ({money(data.defaultAmount)}).
+                Gana el monto más votado del turno. Si nadie vota o hay empate, queda el que propuso la profe (
+                {money(data.defaultAmount)}).
               </p>
               <div className="chip-row">
                 {data.choices.map((c) => (
@@ -146,26 +142,6 @@ export function SorteoTab({ data }: { data: StudentSorteoData }) {
                 ))}
               </div>
             </>
-          )}
-
-          {canChange && (
-            <div className="chat-input-row" style={{ marginTop: 4, marginBottom: 14 }}>
-              <input
-                inputMode="numeric"
-                placeholder="Proponer otro monto, ej: 12000"
-                value={proposal}
-                onChange={(e) => setProposal(e.target.value)}
-              />
-              <button
-                className="ghost"
-                disabled={pending || !proposedAmount}
-                onClick={async () => {
-                  if (proposedAmount && (await run(() => voteAmountAction(proposedAmount)))) setProposal("");
-                }}
-              >
-                Proponer
-              </button>
-            </div>
           )}
 
           {canChange && (

@@ -89,8 +89,7 @@ export function SorteoAdminTab({ data }: { data: AdminSorteoData }) {
           </div>
         </div>
         <p className="hint">
-          Opcional, separadas con comas. Aunque lo dejes vacío, cada estudiante puede proponer otro monto y
-          su turno lo vota.
+          Separá las opciones con comas. Si lo dejás vacío no hay votación: queda directamente tu tope.
         </p>
 
         <div className="row">
