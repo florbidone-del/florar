@@ -3,21 +3,38 @@
 import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStudent } from "@/lib/session";
-import { requireMainProfe } from "@/lib/authz";
+import { requireMainProfe, requireProfe } from "@/lib/authz";
 import { todayISO } from "@/lib/domain";
-import { notifyStudents } from "@/lib/push";
-import { sendSorteoReminder, sorteoYear } from "@/lib/sorteo";
-import { amountChoices, drawCycle, isGiftType, signupIsOpen, winningAmount } from "@/lib/sorteoLogic";
+import { notifyPeople, notifyStudents } from "@/lib/push";
+import { participantName, participantPeople, personInclude, sendSorteoReminder, sorteoYear } from "@/lib/sorteo";
+import {
+  MAX_PROPOSAL,
+  amountChoices,
+  drawCycle,
+  isGiftType,
+  signupIsOpen,
+  turnoAmountOptions,
+  winningAmount,
+} from "@/lib/sorteoLogic";
 import type { ActionResult } from "@/lib/actions/auth";
+import type { Sorteo, SorteoParticipant } from "@prisma/client";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_HINT = 300;
 const MAX_MESSAGE = 1000;
 
-function push(studentIds: string[] | "all", payload: { title: string; body: string }) {
-  if (studentIds !== "all" && studentIds.length === 0) return;
-  // after(): el push sale después de responderle a quien hizo la acción, sin hacerla esperar.
-  after(() => notifyStudents(studentIds, payload).catch(() => {}));
+// after(): el push sale después de responderle a quien hizo la acción, sin hacerla esperar.
+function pushAllStudents(payload: { title: string; body: string }) {
+  after(() => notifyStudents("all", payload).catch(() => {}));
+}
+
+/** Push a personas anotadas al sorteo (estudiantes o profes). */
+function push(
+  participants: { studentId: string | null; profeUsername: string | null }[],
+  payload: { title: string; body: string }
+) {
+  if (participants.length === 0) return;
+  after(() => notifyPeople(participantPeople(participants), payload).catch(() => {}));
 }
 
 async function currentSorteo() {
@@ -77,7 +94,7 @@ export async function saveSorteoConfigAction(input: {
   // La primera vez que se activa, se avisa a todo el taller.
   if (saved.active && !saved.announcedAt) {
     await prisma.sorteo.update({ where: { id: saved.id }, data: { announcedAt: new Date() } });
-    push("all", {
+    pushAllStudents({
       title: "🎁 ¡Se viene el amigo invisible!",
       body: "Entrá a la app, pestaña Amigo invisible, y anotate para el sorteo de tu turno.",
     });
@@ -97,7 +114,11 @@ export async function drawTurnoAction(input: { weekday: number; slotId: string }
     return { error: "Hacen falta al menos 2 personas en el turno. Podés pasar a alguien de otro turno." };
   }
 
-  const { amount } = winningAmount(sorteo.defaultAmount, sorteo.amountOptions, participants.map((p) => p.amountVote));
+  const { amount } = winningAmount(
+    sorteo.defaultAmount,
+    turnoAmountOptions(sorteo.amountOptions, participants.map((p) => p.amountProposal)),
+    participants.map((p) => p.amountVote)
+  );
   const pairs = drawCycle(participants.map((p) => p.id));
   const ids = participants.map((p) => p.id);
   const wasDrawn = await isTurnoDrawn(sorteo.id, input.weekday, input.slotId);
@@ -115,7 +136,7 @@ export async function drawTurnoAction(input: { weekday: number; slotId: string }
   ]);
 
   push(
-    participants.map((p) => p.studentId),
+    participants,
     wasDrawn
       ? { title: "🎁 Se volvió a sortear tu turno", body: "Cambió tu amigo invisible: entrá a ver a quién le regalás ahora." }
       : { title: "🎁 ¡Ya salió el sorteo!", body: "Entrá a la app para ver a quién le regalás." }
@@ -141,6 +162,7 @@ export async function moveParticipantAction(input: {
   if (!(await requireMainProfe())) return { error: "No autorizado." };
   const p = await prisma.sorteoParticipant.findUnique({ where: { id: input.participantId } });
   if (!p) return { error: "No se encontró a esa persona." };
+  if (p.profeUsername) return { error: "Las profes eligen sus turnos desde su propia pestaña de Amigo invisible." };
   const slot = await prisma.slot.findUnique({ where: { id: input.slotId } });
   if (!slot || !slot.weekdays.includes(input.weekday)) return { error: "Ese turno no existe." };
   if (p.weekday === input.weekday && p.slotId === input.slotId) return { ok: true };
@@ -211,8 +233,62 @@ export async function joinSorteoAction(): Promise<ActionResult> {
 export async function leaveSorteoAction(): Promise<ActionResult> {
   const ctx = await studentContext();
   if (!ctx?.me) return { ok: true };
+  return leave({ sorteo: ctx.sorteo, me: ctx.me });
+}
+
+/** Lo común a estudiantes y profes una vez que se sabe quién es la persona anotada. */
+type ParticipantCtx = { sorteo: Sorteo; me: SorteoParticipant };
+
+async function vote(ctx: ParticipantCtx, amount: number | null): Promise<ActionResult> {
   if (await isTurnoDrawn(ctx.sorteo.id, ctx.me.weekday, ctx.me.slotId)) {
-    return { error: "Tu turno ya se sorteó. Si no podés participar, avisale a la profe." };
+    return { error: "Este turno ya se sorteó: el monto quedó fijo." };
+  }
+  if (!signupIsOpen(ctx.sorteo.signupDeadline, todayISO())) return { error: "Ya cerró la votación." };
+  if (amount !== null) {
+    const turno = await prisma.sorteoParticipant.findMany({
+      where: { sorteoId: ctx.sorteo.id, weekday: ctx.me.weekday, slotId: ctx.me.slotId },
+      select: { amountProposal: true },
+    });
+    const options = turnoAmountOptions(ctx.sorteo.amountOptions, turno.map((p) => p.amountProposal));
+    if (!amountChoices(ctx.sorteo.defaultAmount, options).includes(amount)) {
+      return { error: "Ese monto ya no está entre las opciones." };
+    }
+  }
+  await prisma.sorteoParticipant.update({ where: { id: ctx.me.id }, data: { amountVote: amount } });
+  return { ok: true };
+}
+
+/** Propone un monto para el turno (pasa a ser una opción más para votar, y se vota solo/a).
+ *  Con null retira su propuesta. */
+async function propose(ctx: ParticipantCtx, amount: number | null): Promise<ActionResult> {
+  if (await isTurnoDrawn(ctx.sorteo.id, ctx.me.weekday, ctx.me.slotId)) {
+    return { error: "Este turno ya se sorteó: el monto quedó fijo." };
+  }
+  if (!signupIsOpen(ctx.sorteo.signupDeadline, todayISO())) return { error: "Ya cerró la votación." };
+  if (amount === null) {
+    await prisma.sorteoParticipant.update({
+      where: { id: ctx.me.id },
+      data: {
+        amountProposal: null,
+        ...(ctx.me.amountVote === ctx.me.amountProposal ? { amountVote: null } : {}),
+      },
+    });
+    return { ok: true };
+  }
+  const clean = Math.round(Number(amount));
+  if (!Number.isInteger(clean) || clean <= 0) return { error: "Poné un monto válido." };
+  if (clean < 1000) return { error: "Poné un monto de al menos $1.000." };
+  if (clean > MAX_PROPOSAL) return { error: "Ese monto es demasiado alto." };
+  await prisma.sorteoParticipant.update({
+    where: { id: ctx.me.id },
+    data: { amountProposal: clean, amountVote: clean },
+  });
+  return { ok: true };
+}
+
+async function leave(ctx: ParticipantCtx): Promise<ActionResult> {
+  if (await isTurnoDrawn(ctx.sorteo.id, ctx.me.weekday, ctx.me.slotId)) {
+    return { error: "Este turno ya se sorteó. Si no podés participar, avisale a la profe." };
   }
   if (!signupIsOpen(ctx.sorteo.signupDeadline, todayISO())) {
     return { error: "Ya cerró la inscripción. Si no podés participar, avisale a la profe." };
@@ -221,39 +297,14 @@ export async function leaveSorteoAction(): Promise<ActionResult> {
   return { ok: true };
 }
 
-export async function voteAmountAction(amount: number | null): Promise<ActionResult> {
-  const ctx = await studentContext();
-  if (!ctx?.me) return { error: "Primero anotate al sorteo." };
-  if (await isTurnoDrawn(ctx.sorteo.id, ctx.me.weekday, ctx.me.slotId)) {
-    return { error: "Tu turno ya se sorteó: el monto quedó fijo." };
-  }
-  if (!signupIsOpen(ctx.sorteo.signupDeadline, todayISO())) return { error: "Ya cerró la votación." };
-  if (amount !== null && !amountChoices(ctx.sorteo.defaultAmount, ctx.sorteo.amountOptions).includes(amount)) {
-    return { error: "Ese monto no está entre las opciones." };
-  }
-  await prisma.sorteoParticipant.update({ where: { id: ctx.me.id }, data: { amountVote: amount } });
-  return { ok: true };
-}
-
-export async function saveSorteoHintAction(hint: string): Promise<ActionResult> {
-  const ctx = await studentContext();
-  if (!ctx?.me) return { error: "Primero anotate al sorteo." };
-  const clean = hint.trim();
-  if (clean.length > MAX_HINT) return { error: `Las pistas pueden tener hasta ${MAX_HINT} caracteres.` };
-  await prisma.sorteoParticipant.update({ where: { id: ctx.me.id }, data: { hint: clean || null } });
-  return { ok: true };
-}
-
 /** role "giver": le escribo (anónimo/a) a quien le regalo. role "receiver": le contesto a mi
  *  amigo invisible, sin saber quién es. */
-export async function sendSorteoMessageAction(input: { role: "giver" | "receiver"; body: string }): Promise<ActionResult> {
-  const ctx = await studentContext();
-  if (!ctx?.me) return { error: "No estás en el sorteo." };
+async function sendMessage(ctx: ParticipantCtx, input: { role: "giver" | "receiver"; body: string }): Promise<ActionResult> {
   const body = input.body.trim();
   if (!body) return { error: "Escribí un mensaje." };
   if (body.length > MAX_MESSAGE) return { error: "El mensaje es demasiado largo." };
   if (!(await isTurnoDrawn(ctx.sorteo.id, ctx.me.weekday, ctx.me.slotId))) {
-    return { error: "Tu turno todavía no se sorteó." };
+    return { error: "Este turno todavía no se sorteó." };
   }
 
   const other =
@@ -274,10 +325,122 @@ export async function sendSorteoMessageAction(input: { role: "giver" | "receiver
   });
 
   if (input.role === "giver") {
-    push([other.studentId], { title: "🤫 Tu amigo invisible te escribió", body });
+    push([other], { title: "🤫 Tu amigo invisible te escribió", body });
   } else {
-    const me = await prisma.student.findUnique({ where: { id: ctx.studentId }, select: { name: true } });
-    push([other.studentId], { title: `🎁 ${me?.name ?? "Tu persona"} te respondió`, body });
+    const me = await prisma.sorteoParticipant.findUnique({ where: { id: ctx.me.id }, include: personInclude });
+    push([other], { title: `🎁 ${me ? participantName(me) : "Tu persona"} te respondió`, body });
   }
   return { ok: true };
+}
+
+export async function voteAmountAction(amount: number | null): Promise<ActionResult> {
+  const ctx = await studentContext();
+  if (!ctx?.me) return { error: "Primero anotate al sorteo." };
+  return vote({ sorteo: ctx.sorteo, me: ctx.me }, amount);
+}
+
+export async function proposeAmountAction(amount: number | null): Promise<ActionResult> {
+  const ctx = await studentContext();
+  if (!ctx?.me) return { error: "Primero anotate al sorteo." };
+  return propose({ sorteo: ctx.sorteo, me: ctx.me }, amount);
+}
+
+export async function saveSorteoHintAction(hint: string): Promise<ActionResult> {
+  const ctx = await studentContext();
+  if (!ctx?.me) return { error: "Primero anotate al sorteo." };
+  const clean = hint.trim();
+  if (clean.length > MAX_HINT) return { error: `Las pistas pueden tener hasta ${MAX_HINT} caracteres.` };
+  await prisma.sorteoParticipant.update({ where: { id: ctx.me.id }, data: { hint: clean || null } });
+  return { ok: true };
+}
+
+export async function sendSorteoMessageAction(input: { role: "giver" | "receiver"; body: string }): Promise<ActionResult> {
+  const ctx = await studentContext();
+  if (!ctx?.me) return { error: "No estás en el sorteo." };
+  return sendMessage({ sorteo: ctx.sorteo, me: ctx.me }, input);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Profes como participantes (cualquier profe, en los turnos que elija)
+
+async function profeContext() {
+  const session = await requireProfe();
+  if (!session) return null;
+  const sorteo = await currentSorteo();
+  if (!sorteo || !sorteo.active) return null;
+  return { username: session.username, sorteo };
+}
+
+/** Una inscripción de la profe logueada (nunca la de otra persona). */
+async function profeParticipation(participantId: string): Promise<ParticipantCtx | null> {
+  const ctx = await profeContext();
+  if (!ctx) return null;
+  const me = await prisma.sorteoParticipant.findUnique({ where: { id: participantId } });
+  if (!me || me.sorteoId !== ctx.sorteo.id || me.profeUsername !== ctx.username) return null;
+  return { sorteo: ctx.sorteo, me };
+}
+
+export async function profeJoinSorteoAction(input: { weekday: number; slotId: string }): Promise<ActionResult> {
+  const ctx = await profeContext();
+  if (!ctx) return { error: "El sorteo no está activo." };
+  if (!signupIsOpen(ctx.sorteo.signupDeadline, todayISO())) return { error: "Ya cerró la inscripción." };
+  const slot = await prisma.slot.findUnique({ where: { id: input.slotId } });
+  if (!slot || !slot.weekdays.includes(input.weekday)) return { error: "Ese turno no existe." };
+  if (await isTurnoDrawn(ctx.sorteo.id, input.weekday, input.slotId)) {
+    return { error: "Ese turno ya se sorteó. Para sumarte, deshacé el sorteo de ese turno y volvé a sortearlo." };
+  }
+  const mine = await prisma.sorteoParticipant.findMany({
+    where: { sorteoId: ctx.sorteo.id, profeUsername: ctx.username },
+  });
+  if (mine.some((p) => p.weekday === input.weekday && p.slotId === input.slotId)) return { ok: true };
+  await prisma.sorteoParticipant.create({
+    data: {
+      sorteoId: ctx.sorteo.id,
+      profeUsername: ctx.username,
+      weekday: input.weekday,
+      slotId: input.slotId,
+      // Las pistas son las mismas en todos sus turnos.
+      hint: mine.find((p) => p.hint)?.hint ?? null,
+    },
+  });
+  return { ok: true };
+}
+
+export async function profeLeaveSorteoAction(participantId: string): Promise<ActionResult> {
+  const ctx = await profeParticipation(participantId);
+  if (!ctx) return { ok: true };
+  return leave(ctx);
+}
+
+export async function profeVoteAmountAction(participantId: string, amount: number | null): Promise<ActionResult> {
+  const ctx = await profeParticipation(participantId);
+  if (!ctx) return { error: "No estás anotado/a en ese turno." };
+  return vote(ctx, amount);
+}
+
+export async function profeProposeAmountAction(participantId: string, amount: number | null): Promise<ActionResult> {
+  const ctx = await profeParticipation(participantId);
+  if (!ctx) return { error: "No estás anotado/a en ese turno." };
+  return propose(ctx, amount);
+}
+
+export async function profeSaveSorteoHintAction(hint: string): Promise<ActionResult> {
+  const ctx = await profeContext();
+  if (!ctx) return { error: "El sorteo no está activo." };
+  const clean = hint.trim();
+  if (clean.length > MAX_HINT) return { error: `Las pistas pueden tener hasta ${MAX_HINT} caracteres.` };
+  await prisma.sorteoParticipant.updateMany({
+    where: { sorteoId: ctx.sorteo.id, profeUsername: ctx.username },
+    data: { hint: clean || null },
+  });
+  return { ok: true };
+}
+
+export async function profeSendSorteoMessageAction(
+  participantId: string,
+  input: { role: "giver" | "receiver"; body: string }
+): Promise<ActionResult> {
+  const ctx = await profeParticipation(participantId);
+  if (!ctx) return { error: "No estás anotado/a en ese turno." };
+  return sendMessage(ctx, input);
 }

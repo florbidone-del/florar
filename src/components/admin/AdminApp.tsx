@@ -19,7 +19,8 @@ import { ChatTab } from "@/components/admin/ChatTab";
 import { ConfigTab } from "@/components/admin/ConfigTab";
 import { ProfesTab } from "@/components/admin/ProfesTab";
 import { SorteoAdminTab } from "@/components/admin/SorteoAdminTab";
-import type { AdminSorteoData } from "@/lib/sorteo";
+import { ProfeSorteoTab } from "@/components/admin/ProfeSorteoTab";
+import type { AdminSorteoData, ProfeSorteoData } from "@/lib/sorteo";
 import { TabsScroller } from "@/components/shared/TabsScroller";
 import { OnboardingTour, type TourStep } from "@/components/shared/OnboardingTour";
 import { useBackToClose } from "@/lib/useBackToClose";
@@ -178,10 +179,12 @@ export function AdminApp({
   bundle,
   session,
   sorteo,
+  profeSorteo,
 }: {
   bundle: AdminBundle;
   session: AdminSession;
   sorteo: AdminSorteoData | null;
+  profeSorteo: ProfeSorteoData | null;
 }) {
   const router = useRouter();
   const isOwner = session.role === "owner";
@@ -270,7 +273,7 @@ export function AdminApp({
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           {!isOwner && (
             <>
-              <CommunityMenu current={tab} blogUnread={unread.blog} onOpen={openTab} showSorteo={!!sorteo} />
+              <CommunityMenu current={tab} blogUnread={unread.blog} onOpen={openTab} showSorteo={!!sorteo || !!profeSorteo} />
               <button
                 type="button"
                 className={`icon-button solid ${tab === "chat" ? "active" : ""} ${unread.chat ? "has-unread" : ""}`}
@@ -349,7 +352,12 @@ export function AdminApp({
         )}
         {!isOwner && tab === "blog" && <BlogTab posts={bundle.blogPosts} />}
         {!isOwner && tab === "bitacoras" && <StudentPostsTab posts={bundle.studentPosts} />}
-        {!isOwner && tab === "sorteo" && sorteo && <SorteoAdminTab data={sorteo} />}
+        {!isOwner && tab === "sorteo" && (
+          <>
+            {sorteo && <SorteoAdminTab data={sorteo} />}
+            {profeSorteo && <ProfeSorteoTab data={profeSorteo} />}
+          </>
+        )}
         {!isOwner && tab === "config" && (
           <ConfigTab bundle={bundle} isMainProfe={isMainProfe} myUsername={session.username} />
         )}

@@ -122,14 +122,20 @@ florcita del panel → **Amigo invisible**:
    feriados) y el tipo de regalo (comprado / hecho en el taller / cualquiera). Al
    activarlo por primera vez, a todo el taller le llega un push.
 2. Cada estudiante se anota desde la pestaña **Amigo invisible 🎁** (solo aparece con el sorteo
-   activo), vota el tope y escribe pistas. Gana el monto más votado del turno; si nadie vota o hay
-   empate, queda el de la profe.
+   activo), vota el tope y escribe pistas. Además de las opciones de la profe, cualquier persona
+   anotada puede proponer un monto para su turno (`amountProposal`), que se suma a las opciones de
+   ese turno. Gana el monto más votado; si nadie vota o hay empate, queda el de la profe.
 3. La profe ve los anotados por turno, puede pasar a alguien a otro turno solo para el sorteo (sin
    tocar su horario de clases) y sortea cada turno. El sorteo es en ronda: nadie se saca a sí mismo
    y, con 3 o más, no hay parejas cerradas. La profe no ve quién le regala a quién.
 4. Después del sorteo, cada uno ve a quién le regala, sus pistas, y puede mandarle mensajes de forma
    anónima (y la otra persona contestarle). El día antes de la clase de entrega de cada turno sale un
    recordatorio por push a ese turno (cron diario de Vercel, necesita `CRON_SECRET`); la profe también lo puede mandar a mano.
+5. Las profes también participan: con el sorteo activo, cualquier profe ve la pestaña **Amigo
+   invisible** en su panel y se suma a los turnos que quiera (primero aparecen los suyos). En cada
+   turno vota, regala, recibe y chatea como una persona más; las pistas son las mismas para todos
+   sus turnos. En `SorteoParticipant` una fila es de un/a estudiante (`studentId`) o de una profe
+   (`profeUsername`, una fila por turno).
 
 Los datos quedan en las tablas `Sorteo`, `SorteoTurno`, `SorteoParticipant` y `SorteoMessage`, con
 una edición por año.

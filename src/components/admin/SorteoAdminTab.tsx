@@ -66,7 +66,8 @@ export function SorteoAdminTab({ data }: { data: AdminSorteoData }) {
       <div className="card">
         <h3>🎁 Amigo invisible {data.year}</h3>
         <p className="muted">
-          Cada estudiante se anota desde su app y se sortea por turno. El tope lo votan entre los del
+          Cada estudiante se anota desde su app y se sortea por turno. Las profes también se pueden
+          sumar a los turnos que quieran, más abajo en esta pestaña. El tope lo votan entre los del
           turno; si nadie vota o hay empate, queda el tuyo. Vos no ves quién le regala a quién.
         </p>
 
@@ -89,7 +90,8 @@ export function SorteoAdminTab({ data }: { data: AdminSorteoData }) {
           </div>
         </div>
         <p className="hint">
-          Separá las opciones con comas. Si lo dejás vacío no hay votación: queda directamente tu tope.
+          Separá las opciones con comas (puede quedar vacío). Además, cada persona anotada puede proponer
+          un monto para su turno y se vota junto con estos.
         </p>
 
         <div className="row">
@@ -233,25 +235,30 @@ function TurnoCard({
         {t.participants.map((p) => (
           <div className="sorteo-person" key={p.id}>
             <div>
-              <div>{p.name}</div>
+              <div>
+                {p.name}
+                {p.isProfe && <strong> · profe</strong>}
+              </div>
               {p.moved && <div className="hint" style={{ marginTop: 0 }}>Su turno de clase: {p.fromLabel}</div>}
             </div>
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <select
-                aria-label={`Pasar a ${p.name} a otro turno`}
-                value=""
-                disabled={pending}
-                onChange={(e) => move(p.id, p.name, e.target.value)}
-              >
-                <option value="">Pasar a…</option>
-                {allTurnos
-                  .filter((x) => x.key !== t.key)
-                  .map((x) => (
-                    <option key={x.key} value={x.key}>
-                      {x.label}
-                    </option>
-                  ))}
-              </select>
+              {!p.isProfe && (
+                <select
+                  aria-label={`Pasar a ${p.name} a otro turno`}
+                  value=""
+                  disabled={pending}
+                  onChange={(e) => move(p.id, p.name, e.target.value)}
+                >
+                  <option value="">Pasar a…</option>
+                  {allTurnos
+                    .filter((x) => x.key !== t.key)
+                    .map((x) => (
+                      <option key={x.key} value={x.key}>
+                        {x.label}
+                      </option>
+                    ))}
+                </select>
+              )}
               <button className="ghost small" disabled={pending} onClick={() => remove(p.id, p.name)}>
                 quitar
               </button>

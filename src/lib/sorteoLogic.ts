@@ -36,6 +36,14 @@ export function amountChoices(defaultAmount: number, options: number[]): number[
   );
 }
 
+/** Tope máximo que se puede proponer (para frenar errores de tipeo, ej. un cero de más). */
+export const MAX_PROPOSAL = 1_000_000;
+
+/** Opciones de un turno: las que cargó la profe más los montos que propusieron sus anotados. */
+export function turnoAmountOptions(options: number[], proposals: (number | null | undefined)[]): number[] {
+  return [...options, ...proposals.filter((n): n is number => typeof n === "number")];
+}
+
 /** Monto "democrático" de un turno: el más votado entre las opciones válidas. Si nadie votó o hay
  *  empate en el primer puesto, queda el que puso la profe. */
 export function winningAmount(

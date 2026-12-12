@@ -172,3 +172,19 @@ export async function notifyStudents(studentIds: string[] | "all", payload: { ti
   });
   await sendToSubscriptions(subs, { ...payload, url: "/" });
 }
+
+/** Push a un grupo puntual de estudiantes y profes (ej. los anotados a un turno del amigo
+ *  invisible, donde puede haber profes). */
+export async function notifyPeople(
+  people: { studentIds: string[]; adminUsernames: string[] },
+  payload: { title: string; body: string }
+) {
+  if (!configured) return;
+  if (people.studentIds.length === 0 && people.adminUsernames.length === 0) return;
+  const subs = await prisma.pushSubscription.findMany({
+    where: {
+      OR: [{ studentId: { in: people.studentIds } }, { adminUsername: { in: people.adminUsernames } }],
+    },
+  });
+  await sendToSubscriptions(subs, { ...payload, url: "/" });
+}

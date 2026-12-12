@@ -9,6 +9,7 @@ import { AutoTextarea } from "@/components/shared/AutoTextarea";
 import {
   joinSorteoAction,
   leaveSorteoAction,
+  proposeAmountAction,
   saveSorteoHintAction,
   sendSorteoMessageAction,
   voteAmountAction,
@@ -115,34 +116,15 @@ export function SorteoTab({ data }: { data: StudentSorteoData }) {
             Cuando la profe haga el sorteo te llega un aviso.
           </p>
 
-          {data.choices.length === 1 ? (
-            // Sin alternativas cargadas no hay nada que votar: se muestra solo el tope de la profe.
-            <p className="muted" style={{ marginTop: 12 }}>
-              La profe fijó el tope del regalo en <strong>{money(data.defaultAmount)}</strong>.
-            </p>
-          ) : (
-            <>
-              <label style={{ marginTop: 12 }}>¿Cuánto te parece el tope del regalo?</label>
-              <p className="hint" style={{ marginTop: 0 }}>
-                Gana el monto más votado del turno. Si nadie vota o hay empate, queda el que propuso la profe (
-                {money(data.defaultAmount)}).
-              </p>
-              <div className="chip-row">
-                {data.choices.map((c) => (
-                  <button
-                    type="button"
-                    key={c.amount}
-                    className={`chip ${data.myVote === c.amount ? "selected" : ""}`}
-                    disabled={pending || !canChange}
-                    onClick={() => run(() => voteAmountAction(data.myVote === c.amount ? null : c.amount))}
-                  >
-                    {money(c.amount)}
-                    {c.amount === data.defaultAmount && " (profe)"} · {c.votes} {c.votes === 1 ? "voto" : "votos"}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+          <AmountVote
+            choices={data.choices}
+            myVote={data.myVote}
+            myProposal={data.myProposal}
+            defaultAmount={data.defaultAmount}
+            disabled={pending || !canChange}
+            onVote={(amount) => run(() => voteAmountAction(amount))}
+            onPropose={(amount) => run(() => proposeAmountAction(amount))}
+          />
 
           {canChange && (
             <button className="ghost small" disabled={pending} onClick={() => run(leaveSorteoAction)}>
@@ -163,7 +145,10 @@ export function SorteoTab({ data }: { data: StudentSorteoData }) {
             ) : (
               <>
                 <p className="muted" style={{ margin: 0 }}>Te tocó regalarle a</p>
-                <div className="sorteo-name">{data.giveTo.name}</div>
+                <div className="sorteo-name">
+                  {data.giveTo.name}
+                  {data.giveTo.isProfe && " (profe)"}
+                </div>
                 <p className="muted" style={{ margin: 0 }}>
                   Tope: <strong>{money(data.amount)}</strong> · {GIFT_TYPE_LABELS[data.giftType]}
                 </p>
@@ -185,7 +170,7 @@ export function SorteoTab({ data }: { data: StudentSorteoData }) {
               messages={data.giverThread}
               otherName={data.giveTo.name}
               myName="Vos (anónimo/a)"
-              role="giver"
+              onSend={(body) => sendSorteoMessageAction({ role: "giver", body })}
             />
           )}
 
@@ -196,7 +181,7 @@ export function SorteoTab({ data }: { data: StudentSorteoData }) {
               messages={data.receiverThread}
               otherName="Tu amigo invisible"
               myName="Vos"
-              role="receiver"
+              onSend={(body) => sendSorteoMessageAction({ role: "receiver", body })}
             />
           )}
         </>
@@ -234,20 +219,106 @@ export function SorteoTab({ data }: { data: StudentSorteoData }) {
   );
 }
 
-function SorteoThread({
+/** Votación del tope de un turno: se vota entre el monto de la profe, sus alternativas y los
+ *  montos que propone la gente del turno. Cada persona puede proponer uno. */
+export function AmountVote({
+  choices,
+  myVote,
+  myProposal,
+  defaultAmount,
+  disabled,
+  onVote,
+  onPropose,
+}: {
+  choices: { amount: number; votes: number }[];
+  myVote: number | null;
+  myProposal: number | null;
+  defaultAmount: number;
+  disabled: boolean;
+  onVote: (amount: number | null) => Promise<boolean>;
+  onPropose: (amount: number | null) => Promise<boolean>;
+}) {
+  const [proposal, setProposal] = useState("");
+  const parsed = Number(proposal.replace(/[^\d]/g, ""));
+
+  return (
+    <>
+      <label style={{ marginTop: 12 }}>¿Cuánto te parece el tope del regalo?</label>
+      {choices.length === 1 ? (
+        // Una sola opción no se vota: se muestra como tope, y se puede proponer otro.
+        <p className="hint" style={{ marginTop: 0 }}>
+          Por ahora el tope es <strong>{money(defaultAmount)}</strong>, el que sugirió la profe. Si querés otro
+          monto, proponelo y el turno lo vota.
+        </p>
+      ) : (
+        <>
+          <p className="hint" style={{ marginTop: 0 }}>
+            Gana el monto más votado del turno. Si ninguno te convence, proponé otro y que se vote. Si nadie
+            vota o hay empate, queda el sugerido por la profe ({money(defaultAmount)}).
+          </p>
+          <div className="chip-row">
+            {choices.map((c) => (
+              <button
+                type="button"
+                key={c.amount}
+                className={`chip ${myVote === c.amount ? "selected" : ""}`}
+                disabled={disabled}
+                onClick={() => onVote(myVote === c.amount ? null : c.amount)}
+              >
+                {money(c.amount)}
+                {c.amount === defaultAmount && " (sugerido)"} · {c.votes} {c.votes === 1 ? "voto" : "votos"}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {myProposal !== null ? (
+        <p className="hint">
+          Propusiste {money(myProposal)}.{" "}
+          <button type="button" className="ghost small" disabled={disabled} onClick={() => onPropose(null)}>
+            Retirar propuesta
+          </button>
+        </p>
+      ) : (
+        !disabled && (
+          <div className="chat-input-row" style={{ marginTop: 8 }}>
+            <input
+              inputMode="numeric"
+              placeholder="Proponer otro monto, ej: 12000"
+              value={proposal}
+              onChange={(e) => setProposal(e.target.value)}
+            />
+            <button
+              type="button"
+              className="ghost"
+              disabled={!parsed}
+              onClick={async () => {
+                if (await onPropose(parsed)) setProposal("");
+              }}
+            >
+              Proponer
+            </button>
+          </div>
+        )
+      )}
+    </>
+  );
+}
+
+export function SorteoThread({
   title,
   subtitle,
   messages,
   otherName,
   myName,
-  role,
+  onSend,
 }: {
   title: string;
   subtitle: string;
   messages: SorteoMessageDTO[];
   otherName: string;
   myName: string;
-  role: "giver" | "receiver";
+  onSend: (body: string) => Promise<Result>;
 }) {
   const router = useRouter();
   const [body, setBody] = useState("");
@@ -258,7 +329,7 @@ function SorteoThread({
     if (!body.trim()) return;
     setSending(true);
     setError(null);
-    const res = await sendSorteoMessageAction({ role, body });
+    const res = await onSend(body);
     setSending(false);
     if ("error" in res && res.error) {
       setError(res.error);

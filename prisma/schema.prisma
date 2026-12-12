@@ -110,6 +110,7 @@ model Admin {
   chatMessages    ChatMessage[]
   chatSeens       AdminChatSeen[]
   pushSubscriptions PushSubscription[]
+  sorteoParticipations SorteoParticipant[]
 }
 
 // Última vez que una profe vio el chat de un turno puntual — a diferencia de avisos/blog, el chat
@@ -444,19 +445,25 @@ model SorteoTurno {
   @@id([sorteoId, weekday, slotId])
 }
 
-// Un/a estudiante anotado/a. weekday+slotId arrancan en su turno fijo pero la profe lo puede mover
-// a otro turno solo para el sorteo (sin tocar su horario real de clases), por si queda solo/a.
+// Una persona anotada: un/a estudiante (studentId) o una profe (profeUsername), nunca las dos.
+// Un/a estudiante arranca en su turno fijo pero la profe lo puede mover a otro turno solo para el
+// sorteo (sin tocar su horario real de clases), por si queda solo/a. Una profe se anota en los
+// turnos que quiera: tiene una fila por turno.
 // giveToId es el resultado: a quién le regala (otro participante del mismo turno).
 model SorteoParticipant {
-  id         String   @id @default(cuid())
-  sorteoId   String
-  sorteo     Sorteo   @relation(fields: [sorteoId], references: [id], onDelete: Cascade)
-  studentId  String
-  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  id            String   @id @default(cuid())
+  sorteoId      String
+  sorteo        Sorteo   @relation(fields: [sorteoId], references: [id], onDelete: Cascade)
+  studentId     String?
+  student       Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  profeUsername String?
+  profe         Admin?   @relation(fields: [profeUsername], references: [username], onDelete: Cascade)
   weekday    Int
   slotId     String
   hint       String?
   amountVote Int?
+  // Monto que propone esta persona para su turno: pasa a ser una opción más para votar.
+  amountProposal Int?
   giveToId   String?
   createdAt  DateTime @default(now())
 
@@ -464,6 +471,7 @@ model SorteoParticipant {
   messagesAsReceiver SorteoMessage[] @relation("SorteoMessageReceiver")
 
   @@unique([sorteoId, studentId])
+  @@unique([sorteoId, profeUsername, weekday, slotId])
   @@index([sorteoId, weekday, slotId])
 }
 
