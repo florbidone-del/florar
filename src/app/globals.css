@@ -1059,3 +1059,24 @@ td.holiday{background:var(--oxide-soft);}
 .lightbox-arrow.prev{left:12px;}
 .lightbox-arrow.next{right:12px;}
 .receipts-month-summary{display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:10px 12px; margin-bottom:6px; border-radius:8px; background:var(--ok-bg); font-size:0.9rem;}
+
+/* Sorteo de amigo invisible */
+#sorteo-section > .card + .card, #sorteo-section > .err + .card{margin-top:14px;}
+.sorteo-hero{background:var(--ok-bg); border-color:var(--glaze);}
+.sorteo-facts{display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-top:12px;}
+.sorteo-facts > div{background:var(--surface); border:1.5px solid var(--line); border-radius:var(--radius); padding:8px 10px; display:flex; flex-direction:column; gap:2px;}
+.sorteo-facts span{font-size:0.72rem; color:var(--ink-soft); text-transform:uppercase; letter-spacing:0.03em;}
+.sorteo-facts strong{font-size:0.95rem;}
+.sorteo-facts em{font-size:0.72rem; color:var(--ink-soft);}
+.sorteo-result{text-align:center;}
+.sorteo-name{font-size:1.6rem; font-weight:700; color:var(--glaze); margin:6px 0;}
+.sorteo-hint-box{text-align:left; background:var(--surface-2); border:1.5px dashed var(--line); border-radius:var(--radius); padding:10px 12px; margin-top:12px; white-space:pre-wrap;}
+.sorteo-turno + .sorteo-turno{margin-top:14px;}
+.sorteo-turno-head{display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;}
+.sorteo-status{font-size:0.72rem; font-weight:600; border-radius:999px; padding:3px 10px; white-space:nowrap;}
+.sorteo-status.done{background:var(--ok-bg); color:var(--glaze);}
+.sorteo-status.warn{background:var(--oxide-soft); color:var(--oxide);}
+.sorteo-status.open{background:var(--surface-2); color:var(--ink-soft);}
+.sorteo-person{display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--line);}
+.sorteo-person:last-child{border-bottom:none;}
+.sorteo-person select{width:auto; max-width:55%; margin:0; padding:4px 6px; font-size:0.8rem;}

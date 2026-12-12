@@ -149,6 +149,7 @@ model Student {
   chatMessages    ChatMessage[]
   posts           StudentPost[]
   pushSubscriptions PushSubscription[]
+  sorteoParticipations SorteoParticipant[]
 
   @@index([defaultWeekday, defaultSlotId])
 }
@@ -401,4 +402,84 @@ model Notification {
   profe         Admin?   @relation(fields: [forProfe], references: [username], onDelete: Cascade)
   message       String
   createdAt     DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sorteo de amigo invisible de fin de año. Una edición por año: la profe principal la crea, la
+// activa (ahí aparece la pestaña "Sorteo" para los/las estudiantes) y sortea turno por turno.
+// Las fechas van como texto YYYY-MM-DD (igual que los inputs de fecha) para no pelear con zonas
+// horarias: solo se comparan contra todayISO().
+model Sorteo {
+  id             String    @id @default(cuid())
+  year           Int       @unique
+  active         Boolean   @default(false)
+  // Tope de regalo que propone la profe; es el que queda si nadie vota o hay empate.
+  defaultAmount  Int       @default(15000)
+  // Alternativas que se pueden votar (además de defaultAmount).
+  amountOptions  Int[]     @default([])
+  // Último día para anotarse / bajarse / votar el monto (inclusive). Null = sin límite.
+  signupDeadline String?
+  deliveryDate   String?
+  // "cualquiera" | "comprado" | "hecho" (hecho a mano en el taller)
+  giftType       String    @default("cualquiera")
+  // Se marca al mandar el recordatorio de la entrega, para no mandarlo dos veces.
+  reminderSentAt DateTime?
+  announcedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  participants SorteoParticipant[]
+  turnos       SorteoTurno[]
+}
+
+// Un turno (día + horario fijo) que ya se sorteó, con el monto que quedó fijado en ese momento.
+model SorteoTurno {
+  sorteoId String
+  sorteo   Sorteo   @relation(fields: [sorteoId], references: [id], onDelete: Cascade)
+  weekday  Int
+  slotId   String
+  amount   Int
+  drawnAt  DateTime @default(now())
+
+  @@id([sorteoId, weekday, slotId])
+}
+
+// Un/a estudiante anotado/a. weekday+slotId arrancan en su turno fijo pero la profe lo puede mover
+// a otro turno solo para el sorteo (sin tocar su horario real de clases), por si queda solo/a.
+// giveToId es el resultado: a quién le regala (otro participante del mismo turno).
+model SorteoParticipant {
+  id         String   @id @default(cuid())
+  sorteoId   String
+  sorteo     Sorteo   @relation(fields: [sorteoId], references: [id], onDelete: Cascade)
+  studentId  String
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  weekday    Int
+  slotId     String
+  hint       String?
+  amountVote Int?
+  giveToId   String?
+  createdAt  DateTime @default(now())
+
+  messagesAsGiver    SorteoMessage[] @relation("SorteoMessageGiver")
+  messagesAsReceiver SorteoMessage[] @relation("SorteoMessageReceiver")
+
+  @@unique([sorteoId, studentId])
+  @@index([sorteoId, weekday, slotId])
+}
+
+// Mensajes entre quien regala (giver) y quien recibe (receiver) en una pareja del sorteo. Quien
+// regala escribe de forma anónima ("tu amigo invisible"); quien recibe le contesta sin saber a
+// quién. fromGiver dice quién de los dos lo escribió (hace falta guardarlo aparte: en un turno de 2
+// personas cada uno es giver y receiver a la vez). La profe no los ve.
+model SorteoMessage {
+  id         String            @id @default(cuid())
+  giverId    String
+  giver      SorteoParticipant @relation("SorteoMessageGiver", fields: [giverId], references: [id], onDelete: Cascade)
+  receiverId String
+  receiver   SorteoParticipant @relation("SorteoMessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  fromGiver  Boolean
+  body       String
+  createdAt  DateTime          @default(now())
+
+  @@index([giverId, receiverId, createdAt])
 }

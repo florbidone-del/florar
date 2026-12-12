@@ -162,3 +162,13 @@ export async function notifyReceiptReviewed(input: {
         }
   );
 }
+
+/** Push a un grupo puntual de estudiantes (ej. los del sorteo de amigo invisible). Sin lista,
+ *  a todos los estudiantes. */
+export async function notifyStudents(studentIds: string[] | "all", payload: { title: string; body: string }) {
+  if (!configured) return;
+  const subs = await prisma.pushSubscription.findMany({
+    where: studentIds === "all" ? { studentId: { not: null } } : { studentId: { in: studentIds } },
+  });
+  await sendToSubscriptions(subs, { ...payload, url: "/" });
+}

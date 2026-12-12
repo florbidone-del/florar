@@ -16,6 +16,8 @@ import { TransferInfo } from "@/components/student/TransferInfo";
 import { ReceiptViewer } from "@/components/shared/ReceiptViewer";
 import { ChatPanel } from "@/components/shared/ChatPanel";
 import { StudentBitacoraTab } from "@/components/student/StudentBitacoraTab";
+import { SorteoTab } from "@/components/student/SorteoTab";
+import type { StudentSorteoData } from "@/lib/sorteo";
 import { TabsScroller } from "@/components/shared/TabsScroller";
 import { NotificationsToggle } from "@/components/shared/NotificationsToggle";
 import { EmojiPicker } from "@/components/shared/EmojiPicker";
@@ -37,13 +39,15 @@ import { markSeenAction } from "@/lib/actions/notifications";
 import type { CalendarDay, StudentPanelData } from "@/lib/views/student";
 import { PostCarousel } from "@/components/shared/PostCarousel";
 
-const ALL_TABS = ["calendario", "chat", "blog", "bitacora", "info", "cuenta"] as const;
+const ALL_TABS = ["calendario", "sorteo", "chat", "blog", "bitacora", "info", "cuenta"] as const;
 type Tab = (typeof ALL_TABS)[number];
 // "chat" y "cuenta" no están acá: tienen su propio botón (globito / rueda) junto a "salir", no
 // ocupan lugar de pestaña.
-const PILL_TABS: Tab[] = ["calendario", "blog", "bitacora", "info"];
+// "sorteo" (amigo invisible) solo aparece mientras la profe tiene el sorteo del año activo.
+const BASE_PILL_TABS: Tab[] = ["calendario", "blog", "bitacora", "info"];
 const TAB_LABELS: Record<Tab, string> = {
   calendario: "Calendario",
+  sorteo: "Amigo invisible 🎁",
   chat: "Chat",
   blog: "CeramiBlog",
   bitacora: "Bitácora",
@@ -165,7 +169,8 @@ type ModalState =
   | { kind: "viewReceipt" }
   | null;
 
-export function StudentApp({ data }: { data: StudentPanelData }) {
+export function StudentApp({ data, sorteo }: { data: StudentPanelData; sorteo: StudentSorteoData | null }) {
+  const PILL_TABS: Tab[] = sorteo ? ["calendario", "sorteo", ...BASE_PILL_TABS.slice(1)] : BASE_PILL_TABS;
   const router = useRouter();
   const [modal, setModal] = useState<ModalState>(null);
   const [showTour, setShowTour] = useState(!data.tutorialSeen);
@@ -571,6 +576,8 @@ export function StudentApp({ data }: { data: StudentPanelData }) {
           )}
         </div>
       )}
+
+      {tab === "sorteo" && sorteo && <SorteoTab data={sorteo} />}
 
       {tab === "bitacora" && (
         <div id="bitacora-section">

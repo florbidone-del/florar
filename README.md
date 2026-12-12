@@ -106,10 +106,32 @@ Después de esto, cada `git push` a `main` dispara un deploy nuevo automáticame
 | `MP_ACCESS_TOKEN` | No* | Generar links de cobro (Checkout Pro) y confirmar pagos |
 | `MP_WEBHOOK_SECRET` | No* | Validar que el webhook viene realmente de Mercado Pago |
 | `APP_URL` | No | URL pública para armar los links de vuelta de MP; si falta, se infiere del request |
+| `CRON_SECRET` | No | Habilita el recordatorio automático del amigo invisible (cron diario de `vercel.json`); sin ella el cron no hace nada |
 
 \* Sin `MP_ACCESS_TOKEN` el cobro automático queda deshabilitado y el botón de pago usa el link
 manual configurado (si hay uno). `MP_WEBHOOK_SECRET` es opcional pero fuertemente recomendada en
 producción.
+
+## Sorteo de amigo invisible
+
+Para fin de año hay un sorteo de amigo invisible por turno, que maneja la profe principal desde la
+florcita del panel → **Amigo invisible**:
+
+1. Configura el tope sugerido, otras opciones de monto para votar, las fechas de cierre de
+   inscripción y de entrega, y el tipo de regalo (comprado / hecho en el taller / cualquiera). Al
+   activarlo por primera vez, a todo el taller le llega un push.
+2. Cada estudiante se anota desde la pestaña **Amigo invisible 🎁** (solo aparece con el sorteo
+   activo), vota el tope y escribe pistas. Gana el monto más votado del turno; si nadie vota o hay
+   empate, queda el de la profe.
+3. La profe ve los anotados por turno, puede pasar a alguien a otro turno solo para el sorteo (sin
+   tocar su horario de clases) y sortea cada turno. El sorteo es en ronda: nadie se saca a sí mismo
+   y, con 3 o más, no hay parejas cerradas. La profe no ve quién le regala a quién.
+4. Después del sorteo, cada uno ve a quién le regala, sus pistas, y puede mandarle mensajes de forma
+   anónima (y la otra persona contestarle). El día antes de la entrega sale un recordatorio por push
+   (cron diario de Vercel, necesita `CRON_SECRET`); la profe también lo puede mandar a mano.
+
+Los datos quedan en las tablas `Sorteo`, `SorteoTurno`, `SorteoParticipant` y `SorteoMessage`, con
+una edición por año.
 
 ## PWA
 

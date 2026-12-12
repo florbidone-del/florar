@@ -18,6 +18,8 @@ import { StudentPostsTab } from "@/components/admin/StudentPostsTab";
 import { ChatTab } from "@/components/admin/ChatTab";
 import { ConfigTab } from "@/components/admin/ConfigTab";
 import { ProfesTab } from "@/components/admin/ProfesTab";
+import { SorteoAdminTab } from "@/components/admin/SorteoAdminTab";
+import type { AdminSorteoData } from "@/lib/sorteo";
 import { TabsScroller } from "@/components/shared/TabsScroller";
 import { OnboardingTour, type TourStep } from "@/components/shared/OnboardingTour";
 import { useBackToClose } from "@/lib/useBackToClose";
@@ -169,9 +171,18 @@ const TAB_LABELS: Record<string, string> = {
   bitacoras: "Bitácoras",
   config: "Configuración",
   profes: "Profes",
+  sorteo: "Amigo invisible",
 };
 
-export function AdminApp({ bundle, session }: { bundle: AdminBundle; session: AdminSession }) {
+export function AdminApp({
+  bundle,
+  session,
+  sorteo,
+}: {
+  bundle: AdminBundle;
+  session: AdminSession;
+  sorteo: AdminSorteoData | null;
+}) {
   const router = useRouter();
   const isOwner = session.role === "owner";
   const isMainProfe = bundle.admins.find((a) => a.username === session.username)?.isMainProfe ?? false;
@@ -259,7 +270,7 @@ export function AdminApp({ bundle, session }: { bundle: AdminBundle; session: Ad
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           {!isOwner && (
             <>
-              <CommunityMenu current={tab} blogUnread={unread.blog} onOpen={openTab} />
+              <CommunityMenu current={tab} blogUnread={unread.blog} onOpen={openTab} showSorteo={!!sorteo} />
               <button
                 type="button"
                 className={`icon-button solid ${tab === "chat" ? "active" : ""} ${unread.chat ? "has-unread" : ""}`}
@@ -338,6 +349,7 @@ export function AdminApp({ bundle, session }: { bundle: AdminBundle; session: Ad
         )}
         {!isOwner && tab === "blog" && <BlogTab posts={bundle.blogPosts} />}
         {!isOwner && tab === "bitacoras" && <StudentPostsTab posts={bundle.studentPosts} />}
+        {!isOwner && tab === "sorteo" && sorteo && <SorteoAdminTab data={sorteo} />}
         {!isOwner && tab === "config" && (
           <ConfigTab bundle={bundle} isMainProfe={isMainProfe} myUsername={session.username} />
         )}
@@ -362,19 +374,23 @@ const COMMUNITY_TABS = [
   { id: "blog", label: "CeramiBlog" },
   { id: "actividades", label: "Actividades" },
 ];
+const SORTEO_TAB = { id: "sorteo", label: "Amigo invisible 🎁" };
 
 function CommunityMenu({
   current,
   blogUnread,
   onOpen,
+  showSorteo,
 }: {
   current: string;
   blogUnread: boolean;
   onOpen: (tab: string) => void;
+  showSorteo: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const active = COMMUNITY_TABS.some((t) => t.id === current);
+  const items = showSorteo ? [...COMMUNITY_TABS, SORTEO_TAB] : COMMUNITY_TABS;
+  const active = items.some((t) => t.id === current);
 
   useEffect(() => {
     if (!open) return;
@@ -404,7 +420,7 @@ function CommunityMenu({
       </button>
       {open && (
         <div className="post-menu-panel community-menu-panel">
-          {COMMUNITY_TABS.map((t) => (
+          {items.map((t) => (
             <button
               type="button"
               key={t.id}
