@@ -7,7 +7,14 @@ import { requireMainProfe } from "@/lib/authz";
 import { todayISO } from "@/lib/domain";
 import { notifyStudents } from "@/lib/push";
 import { sendSorteoReminder, sorteoYear } from "@/lib/sorteo";
-import { amountChoices, drawCycle, isGiftType, signupIsOpen, winningAmount } from "@/lib/sorteoLogic";
+import {
+  amountChoices,
+  drawCycle,
+  isGiftType,
+  isValidProposedAmount,
+  signupIsOpen,
+  winningAmount,
+} from "@/lib/sorteoLogic";
 import type { ActionResult } from "@/lib/actions/auth";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -228,8 +235,13 @@ export async function voteAmountAction(amount: number | null): Promise<ActionRes
     return { error: "Tu turno ya se sorteó: el monto quedó fijo." };
   }
   if (!signupIsOpen(ctx.sorteo.signupDeadline, todayISO())) return { error: "Ya cerró la votación." };
-  if (amount !== null && !amountChoices(ctx.sorteo.defaultAmount, ctx.sorteo.amountOptions).includes(amount)) {
-    return { error: "Ese monto no está entre las opciones." };
+  // Se puede votar una de las opciones o proponer un monto nuevo (que pasa a ser opción del turno).
+  if (
+    amount !== null &&
+    !amountChoices(ctx.sorteo.defaultAmount, ctx.sorteo.amountOptions).includes(amount) &&
+    !isValidProposedAmount(amount)
+  ) {
+    return { error: "Proponé un monto entre $1.000 y $500.000." };
   }
   await prisma.sorteoParticipant.update({ where: { id: ctx.me.id }, data: { amountVote: amount } });
   return { ok: true };

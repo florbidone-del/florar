@@ -88,7 +88,10 @@ export function SorteoAdminTab({ data }: { data: AdminSorteoData }) {
             <input placeholder="10000, 20000" value={options} onChange={(e) => setOptions(e.target.value)} />
           </div>
         </div>
-        <p className="hint">Separá las opciones con comas. Dejalo vacío si no querés votación.</p>
+        <p className="hint">
+          Opcional, separadas con comas. Aunque lo dejes vacío, cada estudiante puede proponer otro monto y
+          su turno lo vota.
+        </p>
 
         <div className="row">
           <div>

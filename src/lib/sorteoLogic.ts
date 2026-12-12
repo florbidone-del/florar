@@ -36,14 +36,24 @@ export function amountChoices(defaultAmount: number, options: number[]): number[
   );
 }
 
-/** Monto "democrático" de un turno: el más votado entre las opciones válidas. Si nadie votó o hay
- *  empate en el primer puesto, queda el que puso la profe. */
+/** Rango permitido para un monto que propone un/a estudiante. */
+export const MIN_PROPOSED_AMOUNT = 1000;
+export const MAX_PROPOSED_AMOUNT = 500000;
+
+export function isValidProposedAmount(n: number) {
+  return Number.isInteger(n) && n >= MIN_PROPOSED_AMOUNT && n <= MAX_PROPOSED_AMOUNT;
+}
+
+/** Monto "democrático" de un turno: el más votado. Las opciones son el monto de la profe, las
+ *  alternativas que haya puesto, y cualquier monto que haya propuesto (= votado) alguien del turno.
+ *  Si nadie votó o hay empate en el primer puesto, queda el que puso la profe. */
 export function winningAmount(
   defaultAmount: number,
   options: number[],
   votes: (number | null | undefined)[]
 ): { amount: number; counts: { amount: number; votes: number }[] } {
-  const choices = amountChoices(defaultAmount, options);
+  const proposed = votes.filter((v): v is number => typeof v === "number");
+  const choices = amountChoices(defaultAmount, [...options, ...proposed]);
   const counts = choices.map((amount) => ({ amount, votes: votes.filter((v) => v === amount).length }));
   const max = Math.max(0, ...counts.map((c) => c.votes));
   const leaders = counts.filter((c) => c.votes === max);
