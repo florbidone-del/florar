@@ -2,7 +2,14 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { notifyStudents } from "@/lib/push";
 import { DIAS, capitalize, todayISO } from "@/lib/domain";
-import { amountChoices, isGiftType, signupIsOpen, winningAmount, type GiftType } from "@/lib/sorteoLogic";
+import {
+  amountChoices,
+  isGiftType,
+  signupIsOpen,
+  turnoDeliveryDate,
+  winningAmount,
+  type GiftType,
+} from "@/lib/sorteoLogic";
 
 /** Año de la edición actual del sorteo (el de fin de año). */
 export function sorteoYear() {
@@ -15,6 +22,12 @@ export function turnoKey(weekday: number, slotId: string) {
 
 type SlotRow = { id: string; start: string; end: string; weekdays: number[]; order: number };
 
+/** Feriados cargados, como YYYY-MM-DD, para no poner la entrega de un turno en un feriado. */
+export async function holidaySet() {
+  const rows = await prisma.holiday.findMany({ select: { date: true } });
+  return new Set(rows.map((h) => h.date.toISOString().slice(0, 10)));
+}
+
 function turnoLabel(slots: SlotRow[], weekday: number, slotId: string) {
   const slot = slots.find((s) => s.id === slotId);
   return slot ? `${capitalize(DIAS[weekday])} ${slot.start}–${slot.end}` : capitalize(DIAS[weekday]);
@@ -25,7 +38,10 @@ export type SorteoMessageDTO = { id: string; mine: boolean; body: string; create
 export type StudentSorteoData = {
   year: number;
   giftType: GiftType;
-  deliveryDate: string | null;
+  /** Fecha límite general de entrega que puso la profe. */
+  deliveryDeadline: string | null;
+  /** Día en que entrega su turno: su última clase hasta la fecha límite (sin feriados). */
+  turnoDeliveryDate: string | null;
   signupDeadline: string | null;
   signupOpen: boolean;
   /** Turno en el que participa (o participaría, si todavía no se anotó). */
@@ -55,10 +71,11 @@ export async function loadStudentSorteo(studentId: string): Promise<StudentSorte
   const sorteo = await prisma.sorteo.findUnique({ where: { year: sorteoYear() } });
   if (!sorteo || !sorteo.active) return null;
 
-  const [student, slots, me] = await Promise.all([
+  const [student, slots, me, holidays] = await Promise.all([
     prisma.student.findUnique({ where: { id: studentId } }),
     prisma.slot.findMany(),
     prisma.sorteoParticipant.findUnique({ where: { sorteoId_studentId: { sorteoId: sorteo.id, studentId } } }),
+    holidaySet(),
   ]);
   if (!student) return null;
 
@@ -118,7 +135,8 @@ export async function loadStudentSorteo(studentId: string): Promise<StudentSorte
   return {
     year: sorteo.year,
     giftType: isGiftType(sorteo.giftType) ? sorteo.giftType : "cualquiera",
-    deliveryDate: sorteo.deliveryDate,
+    deliveryDeadline: sorteo.deliveryDate,
+    turnoDeliveryDate: turnoDeliveryDate(sorteo.deliveryDate, weekday, holidays),
     signupDeadline: sorteo.signupDeadline,
     signupOpen: signupIsOpen(sorteo.signupDeadline, todayISO()),
     turnoLabel: turnoLabel(slots, weekday, slotId),
@@ -147,6 +165,8 @@ export type AdminSorteoTurno = {
   /** El sorteo quedó roto (alguien se borró de la app después de sortear): hay que re-sortear. */
   broken: boolean;
   amount: number;
+  /** Día de entrega de este turno (su última clase hasta la fecha límite). */
+  deliveryDate: string | null;
   choices: { amount: number; votes: number }[];
   participants: { id: string; name: string; moved: boolean; fromLabel: string | null }[];
 };
@@ -172,7 +192,7 @@ export type AdminSorteoData = {
 /** Panel de la profe principal. A propósito NO incluye quién le regala a quién. */
 export async function loadAdminSorteo(): Promise<AdminSorteoData> {
   const year = sorteoYear();
-  const [sorteo, slots] = await Promise.all([
+  const [sorteo, slots, holidays] = await Promise.all([
     prisma.sorteo.findUnique({
       where: { year },
       include: {
@@ -181,6 +201,7 @@ export async function loadAdminSorteo(): Promise<AdminSorteoData> {
       },
     }),
     prisma.slot.findMany({ orderBy: { order: "asc" } }),
+    holidaySet(),
   ]);
 
   const allTurnos = slots
@@ -232,6 +253,7 @@ export async function loadAdminSorteo(): Promise<AdminSorteoData> {
         drawn: !!drawnTurno,
         broken,
         amount: drawnTurno?.amount ?? vote.amount,
+        deliveryDate: turnoDeliveryDate(sorteo.deliveryDate, weekday, holidays),
         choices: vote.counts,
         participants: ps
           .map((p) => {
@@ -267,24 +289,34 @@ export async function loadAdminSorteo(): Promise<AdminSorteoData> {
   };
 }
 
-/** Recordatorio de la entrega a todos los que ya tienen a quién regalarle. Lo usa el botón de la
- *  profe y también el recordatorio automático del día anterior. */
-export async function sendSorteoReminder(sorteoId: string) {
+/** Recordatorio de la entrega a quienes ya tienen a quién regalarle.
+ *  - Sin `deliveringOn` (botón de la profe): a todos los turnos sorteados.
+ *  - Con `deliveringOn` (cron diario): solo a los turnos que entregan ese día, o sea, el día antes
+ *    de su clase de entrega. Como el cron corre una vez por día, cada turno lo recibe una sola vez. */
+export async function sendSorteoReminder(sorteoId: string, deliveringOn?: string) {
   const sorteo = await prisma.sorteo.findUnique({ where: { id: sorteoId } });
   if (!sorteo) return 0;
-  const participants = await prisma.sorteoParticipant.findMany({
-    where: { sorteoId, giveToId: { not: null } },
-    select: { studentId: true },
-  });
-  await prisma.sorteo.update({ where: { id: sorteoId }, data: { reminderSentAt: new Date() } });
+  const [participants, holidays] = await Promise.all([
+    prisma.sorteoParticipant.findMany({
+      where: { sorteoId, giveToId: { not: null } },
+      select: { studentId: true, weekday: true },
+    }),
+    holidaySet(),
+  ]);
+  const targets = deliveringOn
+    ? participants.filter((p) => turnoDeliveryDate(sorteo.deliveryDate, p.weekday, holidays) === deliveringOn)
+    : participants;
+  if (!deliveringOn) {
+    await prisma.sorteo.update({ where: { id: sorteoId }, data: { reminderSentAt: new Date() } });
+  }
   await notifyStudents(
-    participants.map((p) => p.studentId),
+    targets.map((p) => p.studentId),
     {
-      title: "🎁 ¡No te olvides del regalo!",
-      body: sorteo.deliveryDate
-        ? "Se acerca la entrega del amigo invisible. Entrá a la app para ver el tope y las pistas."
-        : "Entrá a la app para ver el tope y las pistas de tu amigo invisible.",
+      title: deliveringOn ? "🎁 ¡Mañana es el amigo invisible!" : "🎁 ¡No te olvides del regalo!",
+      body: deliveringOn
+        ? "Mañana en tu clase es la entrega de regalos. ¡No te olvides el tuyo!"
+        : "Entrá a la app para ver cuándo entrega tu turno, el tope y las pistas.",
     }
   );
-  return participants.length;
+  return targets.length;
 }

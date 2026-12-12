@@ -63,11 +63,19 @@ export function SorteoTab({ data }: { data: StudentSorteoData }) {
               <strong>{fmtLong(data.signupDeadline)}</strong>
             </div>
           )}
-          {data.deliveryDate && (
+          {data.turnoDeliveryDate ? (
             <div>
-              <span>Entrega de regalos</span>
-              <strong>{fmtLong(data.deliveryDate)}</strong>
+              <span>Entrega en tu turno</span>
+              <strong>{fmtLong(data.turnoDeliveryDate)}</strong>
+              <em>tu última clase hasta el {fmtLong(data.deliveryDeadline!)}</em>
             </div>
+          ) : (
+            data.deliveryDeadline && (
+              <div>
+                <span>Entregar hasta</span>
+                <strong>{fmtLong(data.deliveryDeadline)}</strong>
+              </div>
+            )
           )}
         </div>
       </div>

@@ -117,8 +117,9 @@ producción.
 Para fin de año hay un sorteo de amigo invisible por turno, que maneja la profe principal desde la
 florcita del panel → **Amigo invisible**:
 
-1. Configura el tope sugerido, otras opciones de monto para votar, las fechas de cierre de
-   inscripción y de entrega, y el tipo de regalo (comprado / hecho en el taller / cualquiera). Al
+1. Configura el tope sugerido, otras opciones de monto para votar, el cierre de inscripción, la
+   fecha límite de entrega (cada turno entrega en su última clase hasta esa fecha, salteando
+   feriados) y el tipo de regalo (comprado / hecho en el taller / cualquiera). Al
    activarlo por primera vez, a todo el taller le llega un push.
 2. Cada estudiante se anota desde la pestaña **Amigo invisible 🎁** (solo aparece con el sorteo
    activo), vota el tope y escribe pistas. Gana el monto más votado del turno; si nadie vota o hay
@@ -127,8 +128,8 @@ florcita del panel → **Amigo invisible**:
    tocar su horario de clases) y sortea cada turno. El sorteo es en ronda: nadie se saca a sí mismo
    y, con 3 o más, no hay parejas cerradas. La profe no ve quién le regala a quién.
 4. Después del sorteo, cada uno ve a quién le regala, sus pistas, y puede mandarle mensajes de forma
-   anónima (y la otra persona contestarle). El día antes de la entrega sale un recordatorio por push
-   (cron diario de Vercel, necesita `CRON_SECRET`); la profe también lo puede mandar a mano.
+   anónima (y la otra persona contestarle). El día antes de la clase de entrega de cada turno sale un
+   recordatorio por push a ese turno (cron diario de Vercel, necesita `CRON_SECRET`); la profe también lo puede mandar a mano.
 
 Los datos quedan en las tablas `Sorteo`, `SorteoTurno`, `SorteoParticipant` y `SorteoMessage`, con
 una edición por año.

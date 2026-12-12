@@ -63,3 +63,18 @@ export function parseAmountList(text: string): number[] {
     .map((p) => Number(p.replace(/[^\d]/g, "")))
     .filter((n) => Number.isInteger(n) && n > 0);
 }
+
+/** Día en que un turno hace el intercambio: su última clase (mismo día de la semana) hasta la
+ *  fecha límite inclusive, salteando feriados. Null si no hay fecha límite o no se encuentra una
+ *  clase en las 5 semanas anteriores. Fechas como YYYY-MM-DD. */
+export function turnoDeliveryDate(deadline: string | null, weekday: number, holidays: Set<string>): string | null {
+  if (!deadline) return null;
+  const [y, m, d] = deadline.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  for (let i = 0; i < 35; i++) {
+    const iso = date.toISOString().slice(0, 10);
+    if (date.getUTCDay() === weekday && !holidays.has(iso)) return iso;
+    date.setUTCDate(date.getUTCDate() - 1);
+  }
+  return null;
+}

@@ -96,13 +96,13 @@ export function SorteoAdminTab({ data }: { data: AdminSorteoData }) {
             <input type="date" value={signupDeadline} onChange={(e) => setSignupDeadline(e.target.value)} />
           </div>
           <div>
-            <label>Entrega de regalos</label>
+            <label>Fecha límite de entrega</label>
             <input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
           </div>
         </div>
         <p className="hint">
-          Pasada la inscripción ya no se pueden anotar, bajar ni votar. El día antes de la entrega les llega
-          un recordatorio.
+          Pasada la inscripción ya no se pueden anotar, bajar ni votar. Cada turno entrega en su última clase
+          hasta la fecha límite (salteando feriados), y el día antes les llega un recordatorio.
         </p>
 
         <label>Tipo de regalo</label>
@@ -218,6 +218,7 @@ function TurnoCard({
           <h3 style={{ margin: 0 }}>{t.label}</h3>
           <div className="muted">
             Tope: <strong>{money(t.amount)}</strong>
+            {t.deliveryDate && <> · entrega: {fmtLong(t.deliveryDate)}</>}
             {!t.drawn && t.choices.some((c) => c.votes > 0) && (
               <> · votos: {t.choices.filter((c) => c.votes > 0).map((c) => `${money(c.amount)} (${c.votes})`).join(", ")}</>
             )}

@@ -62,18 +62,16 @@ export async function saveSorteoConfigAction(input: {
   const signupDeadline = input.signupDeadline && ISO_DATE.test(input.signupDeadline) ? input.signupDeadline : null;
   const deliveryDate = input.deliveryDate && ISO_DATE.test(input.deliveryDate) ? input.deliveryDate : null;
   if (signupDeadline && deliveryDate && deliveryDate < signupDeadline) {
-    return { error: "La entrega tiene que ser después del cierre de inscripción." };
+    return { error: "La fecha límite de entrega tiene que ser después del cierre de inscripción." };
   }
   if (!isGiftType(input.giftType)) return { error: "Tipo de regalo inválido." };
 
   const year = sorteoYear();
-  const before = await prisma.sorteo.findUnique({ where: { year } });
   const data = { active: input.active, defaultAmount, amountOptions, signupDeadline, deliveryDate, giftType: input.giftType };
   const saved = await prisma.sorteo.upsert({
     where: { year },
     create: { year, ...data },
-    // Si cambia la fecha de entrega, el recordatorio se vuelve a poder mandar.
-    update: { ...data, ...(before?.deliveryDate !== deliveryDate ? { reminderSentAt: null } : {}) },
+    update: data,
   });
 
   // La primera vez que se activa, se avisa a todo el taller.
